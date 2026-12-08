@@ -1132,6 +1132,17 @@ class LabHandler(SimpleHTTPRequestHandler):
                                "deriv": len(deriv_symbols_cache), "bybit": len(bybit_symbols_cache), "ws_port": WS_PORT}, 200)
         if self.path.startswith("/api/sources"):   # chart-source plugins (hub/feeds/): manifest + on/off + health
             return self._json({"sources": feeds.manifests()}, 200)
+        if self.path.startswith("/api/feeds/"):     # a plugin's own routes, e.g. /api/feeds/angel/status
+            parts = urlparse(self.path).path.split("/")
+            pid, action = (parts[3] if len(parts) > 3 else ""), (parts[4] if len(parts) > 4 else "status")
+            if action not in ("", "status"):
+                return self._json({"error": "use POST to change feed login"}, 405)
+            try:
+                return self._json(feeds.plugin_api(pid, "status", {}), 200)
+            except KeyError:
+                return self._json({"ok": False, "error": f"no such source: {pid}"}, 404)
+            except Exception as e:
+                return self._json({"ok": False, "error": f"{e.__class__.__name__}: {e}"}, 502)
         if PRIV and getattr(PRIV, "handle_get", None) and PRIV.handle_get(self):   # personal routes (private/)
             return
         if self.path.startswith("/api/restart"):
@@ -1241,9 +1252,10 @@ class LabHandler(SimpleHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_POST(self):
-        """Only /api/restart (Restart button), /api/layouts/* (saved layouts) and the private extension's routes.
-        Same-origin JSON only, so another web page open in the browser cannot act through this local server."""
-        allowed = ("/api/restart", "/api/layouts/") + (tuple(PRIV.post_prefixes()) if PRIV and hasattr(PRIV, "post_prefixes") else ())
+        """Only /api/restart (Restart button), /api/layouts/* (saved layouts), /api/feeds/* (source logins,
+        this computer only) and the private extension's routes. Same-origin JSON only, so another web page
+        open in the browser cannot act through this local server."""
+        allowed = ("/api/restart", "/api/layouts/", "/api/feeds/") + (tuple(PRIV.post_prefixes()) if PRIV and hasattr(PRIV, "post_prefixes") else ())
         if not self.path.startswith(allowed):
             return self._json({"error": "not found"}, 404)
         origin = self.headers.get("Origin", "")
@@ -1258,6 +1270,25 @@ class LabHandler(SimpleHTTPRequestHandler):
         if self.path.startswith("/api/layouts/"):
             code, obj = layouts_store.handle_post(self.path, body)
             return self._json(obj, code)
+        if self.path.startswith("/api/feeds/"):
+            # A plugin route that stores credentials or logs in: only this computer may call it.
+            if self.client_address[0] not in ("127.0.0.1", "::1"):
+                return self._json({"ok": False, "error": "only this computer can change feed logins"}, 403)
+            from urllib.parse import urlparse
+            parts = urlparse(self.path).path.split("/")
+            pid, action = (parts[3] if len(parts) > 3 else ""), (parts[4] if len(parts) > 4 else "")
+            try:
+                payload = json.loads(body or b"{}")
+            except ValueError:
+                return self._json({"ok": False, "error": "invalid JSON"}, 400)
+            if not isinstance(payload, dict):
+                return self._json({"ok": False, "error": "JSON object expected"}, 400)
+            try:
+                return self._json(feeds.plugin_api(pid, action, payload), 200)
+            except KeyError:
+                return self._json({"ok": False, "error": f"no such source: {pid}"}, 404)
+            except Exception as e:
+                return self._json({"ok": False, "error": str(e)}, 400)
         if self.path.startswith("/api/restart"):
             if not restart_state["running"]:
                 restart_state["running"] = True  # set here so a double click cannot start two restarts
@@ -1347,6 +1378,12 @@ async def main():
     threading.Thread(target=bybit_symbols_loop, daemon=True).start()
     threading.Thread(target=binance_loop, daemon=True).start()
     threading.Thread(target=feeds.symbols_loop, daemon=True).start()   # chart-source plugins
+    for _pid, _mod in feeds.enabled().items():                         # plugin background jobs (e.g. daily login)
+        if hasattr(_mod, "start"):
+            try:
+                _mod.start()
+            except Exception as _e:
+                print(f"feeds: {_pid} start failed: {_e}", flush=True)
     feedlog.start(FEED_HEALTH, ARM_PORT if REMOTE_ON else None, feed_status)
     if PRIV and hasattr(PRIV, "start"):
         PRIV.start(globals())
