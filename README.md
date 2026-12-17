@@ -39,6 +39,11 @@ indicators and can also show candles from your own MetaTrader 5 terminal, on thi
 - **Favourite drawing tools:** star a tool in the drawing toolbar and it appears on a small floating bar over the
   chart, like TradingView. Drag the bar by its grip, double-click the grip to turn it vertical. Stars and position
   are remembered.
+- **Bar replay (Vela engine):** press the replay button on the chart's top bar, then click a bar (or right-click a bar >
+  "Replay from this bar"). The chart hides everything after it, and you play it forward bar by bar to test a strategy
+  without seeing the future: play/pause, step forward or back, speed 0.1x to 10x, and "Jump to real-time" to leave.
+  In a multi-chart layout every chart replays on one shared clock. Keys: Shift+Right step, Shift+Left back,
+  Shift+Down play/pause.
 - **Order flow (Vela chart types):** volume footprint, session volume profile and TPO, plus a delta indicator.
   Crypto and gold use real Binance futures trades with the buyer/seller side; other symbols get a labelled
   estimate from the chart's own candles. Deriv candles have no volume, so use Bybit, Binance or MT5 for order flow.
