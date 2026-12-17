@@ -54,6 +54,7 @@
 <script src="orderflow_svp_type.js"></script>
 <script src="orderflow_tpo_type.js"></script>
 <script src="drawing_favbar.js"></script>
+<script src="replay.js"></script>
 <script src="orderflow_autofit.js"></script>
 <script>
 let lastBars = [];
@@ -227,6 +228,8 @@ function build(layout) {
   // Floating favourites bar for starred drawing tools (drawing_favbar.js).
   try { TradeXFavBar.mount(ws, host); } catch (e) { console.warn("favourites bar", e); }
   try { TradeXAutoFit.mount(ws); } catch (e) { console.warn("order-flow auto fit", e); }
+  // Bar replay strip and its top-bar button (replay.js).
+  try { TradeXReplay.mount(ws, host); } catch (e) { console.warn("bar replay", e); }
   // Colour every chart once its first history is in (the volume indicator mounts with the data).
   setTimeout(applyTheme, 1500);
   // Tell the TradeX shell when the symbol or timeframe is changed inside Vela.
